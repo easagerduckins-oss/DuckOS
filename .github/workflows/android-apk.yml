@@ -1,0 +1,54 @@
+name: Build DuckOS APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract DuckOS
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          unzip "$ZIP_FILE" -d extracted
+          echo "PROJECT=$GITHUB_WORKSPACE/extracted/DuckOS_Mobile_Project" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT }}
+        run: npm install
+
+      - name: Generate Android project
+        working-directory: ${{ env.PROJECT }}
+        run: npx cap add android
+
+      - name: Add volume button feature
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          mkdir -p android/app/src/main/java/com/duckos/simulator
+          cp android-custom/MainActivity.java android/app/src/main/java/com/duckos/simulator/MainActivity.java
+
+      - name: Sync Android
+        working-directory: ${{ env.PROJECT }}
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT }}/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DuckOS-APK
+          path: extracted/DuckOS_Mobile_Project/android/app/build/outputs/apk/debug/app-debug.apk￼Enter
