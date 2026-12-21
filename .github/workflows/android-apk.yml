@@ -1,4 +1,4 @@
-herename: Build DuckOS 1.9 APK
+name: Build DuckOS 1.9 APK
 
 on:
   workflow_dispatch:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,25 +32,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           ZIP_FILE="$(find . -maxdepth 2 -type f -iname 'DuckOS_Mobile_1.9*.zip' | head -n 1)"
+
           if [ -z "$ZIP_FILE" ]; then
             ZIP_FILE="$(find . -maxdepth 2 -type f -iname '*.zip' ! -path './extracted/*' | head -n 1)"
           fi
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "::error::No DuckOS ZIP file found in the repository root."
+            echo "::error::No DuckOS ZIP file found."
             exit 1
           fi
+
           mkdir -p extracted
           unzip -oq "$ZIP_FILE" -d extracted
+
           PACKAGE_FILE="$(find extracted -maxdepth 7 -type f -name package.json ! -path '*/node_modules/*' | head -n 1)"
+
           if [ -z "$PACKAGE_FILE" ]; then
-            echo "::error::package.json was not found. The ZIP may not be a Capacitor project."
+            echo "::error::package.json was not found."
             find extracted -maxdepth 4 -type f | head -n 80
             exit 1
           fi
+
           PROJECT_DIR="$(dirname "$PACKAGE_FILE")"
           echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
 
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_DIR }}
@@ -60,10 +67,12 @@ jobs:
         shell: bash
         run: |
           set -e
+
           if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ] && [ ! -f capacitor.config.js ]; then
             echo "::error::Capacitor config is missing."
             exit 1
           fi
+
           node -e "const p=require('./package.json'); if(!p.dependencies?.['@capacitor/core'] && !p.devDependencies?.['@capacitor/core']) { console.error('Missing @capacitor/core'); process.exit(1) }"
 
       - name: Add Android platform if needed
@@ -79,10 +88,12 @@ jobs:
         run: |
           if [ -f android-custom/MainActivity.java ]; then
             PACKAGE_PATH="$(grep -m1 '^package ' android-custom/MainActivity.java | sed -E 's/^package ([^;]+);/\1/' | tr '.' '/')"
+
             if [ -z "$PACKAGE_PATH" ]; then
-              echo "::error::Cannot detect Java package in MainActivity.java"
+              echo "::error::Cannot detect Java package."
               exit 1
             fi
+
             mkdir -p "android/app/src/main/java/$PACKAGE_PATH"
             cp android-custom/MainActivity.java "android/app/src/main/java/$PACKAGE_PATH/MainActivity.java"
           fi
@@ -97,6 +108,7 @@ jobs:
         run: |
           set -e
           chmod +x gradlew
+
           cat > "$RUNNER_TEMP/duckos-repositories.gradle" <<'GRADLE'
           settingsEvaluated { settings ->
               settings.pluginManagement.repositories {
@@ -109,6 +121,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           allprojects {
               buildscript.repositories {
                   google()
@@ -121,17 +134,21 @@ jobs:
               }
           }
           GRADLE
+
           ./gradlew --init-script "$RUNNER_TEMP/duckos-repositories.gradle" --no-daemon assembleDebug
 
       - name: Prepare APK
         shell: bash
         run: |
           set -euo pipefail
+
           APK_FILE="$(find "$PROJECT_DIR/android/app/build/outputs/apk" -type f -name '*.apk' | head -n 1)"
+
           if [ -z "$APK_FILE" ]; then
             echo "::error::APK was not generated."
             exit 1
           fi
+
           cp "$APK_FILE" "$GITHUB_WORKSPACE/DuckOS-1.9.apk"
           ls -lh "$GITHUB_WORKSPACE/DuckOS-1.9.apk"
 
